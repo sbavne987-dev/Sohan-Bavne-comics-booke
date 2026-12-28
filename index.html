@@ -1,176 +1,327 @@
-import os, fitz, zipfile, shutil, json, textwrap
-pdf_path = "/mnt/data/Sohan hindi comics (1).pdf"
-os.path.exists(pdf_path), os.path.getsize(pdf_path)
-import fitz, os, io, zipfile, shutil, textwrap
-from PIL import Image, ImageChops
-from pathlib import Path
-
-work = Path("/mnt/data/SOHAN_BAVNE_COMICS")
-pages_dir = work / "pages"
-if work.exists():
-    shutil.rmtree(work)
-pages_dir.mkdir(parents=True)
-
-doc = fitz.open(pdf_path)
-saved = []
-for i, page in enumerate(doc, start=1):
-    pix = page.get_pixmap(matrix=fitz.Matrix(1.6, 1.6), alpha=False)
-    img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-    # Crop the white PDF canvas while preserving the complete cream comic border.
-    import numpy as np
-    arr = np.asarray(img)
-    mask = np.any(arr < 242, axis=2)
-    ys, xs = np.where(mask)
-    if len(xs):
-        pad = 14
-        box = (max(0, xs.min()-pad), max(0, ys.min()-pad),
-               min(img.width, xs.max()+pad+1), min(img.height, ys.max()+pad+1))
-        img = img.crop(box)
-    img.thumbnail((1050, 1500), Image.Resampling.LANCZOS)
-    out = pages_dir / f"page-{i:02d}.jpg"
-    img.save(out, "JPEG", quality=86, optimize=True, progressive=True)
-    saved.append(out)
-
-html = r'''<!doctype html>
+<!DOCTYPE html>
 <html lang="hi">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#071426">
-<meta name="description" content="सोहन का अद्भुत सफर — SOHAN BAVNE की डिजिटल हिंदी कॉमिक बुक। ऑनलाइन पढ़ें।">
+
 <title>सोहन का अद्भुत सफर | SOHAN BAVNE COMICS</title>
+
 <style>
-:root{--navy:#071426;--panel:#0d2038;--cyan:#53d9f5;--gold:#e9bd68;--text:#f5f7fb}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0%,#173451 0,#071426 55%,#040b15 100%);color:var(--text);font-family:system-ui,-apple-system,"Noto Sans Devanagari",sans-serif;min-height:100vh}
-.top{padding:22px 16px 12px;text-align:center}.brand{font-size:12px;letter-spacing:3px;color:var(--cyan);font-weight:800}.top h1{font-size:clamp(24px,5vw,40px);margin:8px 0 5px;color:var(--gold);text-shadow:0 2px 14px #000}.sub{color:#b8c8d9;font-size:14px}
-.reader{width:min(100% - 24px,780px);margin:14px auto 28px;background:linear-gradient(145deg,#102844,#08172a);border:1px solid #244767;border-radius:20px;padding:clamp(10px,2vw,20px);box-shadow:0 20px 60px #0009}
-.stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:360px;perspective:1600px;overflow:hidden;border-radius:12px;background:#020812}
-.page{display:block;width:auto;height:auto;max-width:100%;max-height:min(72vh,1050px);object-fit:contain;box-shadow:0 8px 30px #0009;transform-origin:left center;user-select:none;-webkit-user-drag:none;transition:transform .36s ease,opacity .36s ease}
-.page.turn-next{transform:rotateY(-12deg) translateX(-8px);opacity:.55}.page.turn-prev{transform:rotateY(12deg) translateX(8px);opacity:.55}
-.controls{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:16px 2px 4px}
-button{border:1px solid #35617f;background:#102b47;color:#fff;border-radius:12px;padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer}
-button.primary{background:linear-gradient(135deg,#087c9d,#07516f);border-color:#45cce8}button:disabled{opacity:.35;cursor:not-allowed}
-.count{min-width:105px;text-align:center;color:#dce8f4;font-weight:700;font-variant-numeric:tabular-nums}
-.progress{height:4px;background:#1b3853;border-radius:9px;overflow:hidden;margin:12px 4px 0}.bar{height:100%;width:4.76%;background:linear-gradient(90deg,var(--cyan),var(--gold));transition:width .25s}
-.info{text-align:center;color:#aebfd0;font-size:12px;margin:12px 0 2px}
-.footer{text-align:center;padding:8px 12px 26px;color:#7890a8;font-size:12px}.footer b{color:var(--cyan)}
-@media(max-width:520px){.reader{padding:8px;border-radius:14px}.stage{min-height:300px}.page{max-height:68vh}.controls{gap:7px}button{padding:10px 13px;font-size:14px}}
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #071426;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+
+header {
+  text-align: center;
+  padding: 30px 12px 20px;
+}
+
+.brand {
+  color: #50d9f5;
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 3px;
+}
+
+h1 {
+  color: #e9bd68;
+  font-size: 30px;
+  margin: 15px 0 8px;
+}
+
+.subtitle {
+  color: #b8c8d9;
+  font-size: 14px;
+}
+
+.reader {
+  max-width: 800px;
+  margin: 15px auto;
+  padding: 15px;
+  background: #10243c;
+  border: 1px solid #285071;
+  border-radius: 18px;
+}
+
+.page-area {
+  background: #020812;
+  min-height: 350px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+#comicPage {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 80vh;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.progress {
+  height: 5px;
+  background: #28415c;
+  margin-top: 15px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+#progressBar {
+  height: 100%;
+  width: 4.76%;
+  background: #50d9f5;
+  transition: width .3s;
+}
+
+.controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+button {
+  background: #123653;
+  color: white;
+  border: 1px solid #3c7895;
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button.primary {
+  background: #087d9d;
+}
+
+button:disabled {
+  opacity: .4;
+}
+
+#counter {
+  min-width: 85px;
+  text-align: center;
+  color: #e9bd68;
+  font-weight: bold;
+}
+
+.note {
+  text-align: center;
+  color: #9db2c7;
+  font-size: 12px;
+  margin-top: 18px;
+}
+
+footer {
+  text-align: center;
+  color: #7890a8;
+  padding: 25px 10px;
+  font-size: 12px;
+}
+
+footer span {
+  color: #50d9f5;
+}
+
+@media(max-width:500px) {
+  h1 {
+    font-size: 25px;
+  }
+
+  .reader {
+    margin: 10px;
+    padding: 9px;
+  }
+
+  button {
+    padding: 11px;
+  }
+}
 </style>
 </head>
+
 <body>
-<header class="top">
- <div class="brand">SOHAN BAVNE • ORIGINAL DIGITAL COMICS</div>
- <h1>सोहन का अद्भुत सफर</h1>
- <div class="sub">भाग 1 और भाग 2 · रहस्य, रोमांच और अनंत लोकों की यात्रा</div>
+
+<header>
+  <div class="brand">
+    SOHAN BAVNE • ORIGINAL DIGITAL COMICS
+  </div>
+
+  <h1>सोहन का अद्भुत सफर</h1>
+
+  <div class="subtitle">
+    भाग 1 और भाग 2 · रहस्य, रोमांच और अनंत लोकों की यात्रा
+  </div>
 </header>
-<main class="reader" aria-label="डिजिटल कॉमिक रीडर">
- <div class="stage">
-  <img id="comicPage" class="page" src="pages/page-01.jpg" alt="सोहन का अद्भुत सफर कॉमिक पेज 1" draggable="false">
- </div>
- <div class="progress"><div id="progressBar" class="bar"></div></div>
- <div class="controls">
-  <button id="prevBtn" type="button" disabled>← पिछला पेज</button>
-  <span class="count" id="pageCount">1 / 21</span>
-  <button id="nextBtn" class="primary" type="button">अगला पेज →</button>
-  <button id="fullBtn" type="button">⛶ फुल स्क्रीन</button>
- </div>
- <p class="info">कीबोर्ड पर ← → दबाएँ या मोबाइल पर पेज पर स्वाइप करें।</p>
+
+<main class="reader">
+
+  <div class="page-area">
+    <img
+      id="comicPage"
+      src="pages/page-01.jpg"
+      alt="सोहन का अद्भुत सफर - पेज 1"
+      draggable="false"
+    >
+  </div>
+
+  <div class="progress">
+    <div id="progressBar"></div>
+  </div>
+
+  <div class="controls">
+
+    <button id="prev" disabled>
+      ← पिछला
+    </button>
+
+    <span id="counter">1 / 21</span>
+
+    <button class="primary" id="next">
+      अगला →
+    </button>
+
+    <button id="fullscreen">
+      ⛶ Full Screen
+    </button>
+
+  </div>
+
+  <div class="note">
+    मोबाइल पर पेज बदलने के लिए दाएँ या बाएँ स्वाइप करें।
+  </div>
+
 </main>
-<footer class="footer">© SOHAN BAVNE · <b>SOHAN BAVNE COMICS</b><br>यह कॉमिक ऑनलाइन पढ़ने के लिए है।</footer>
+
+<footer>
+  © SOHAN BAVNE COMICS<br>
+  <span>Created by Sohan Bavne</span>
+</footer>
+
 <script>
-(()=> {
- const total=21, img=document.getElementById('comicPage'), count=document.getElementById('pageCount');
- const prev=document.getElementById('prevBtn'), next=document.getElementById('nextBtn'), bar=document.getElementById('progressBar');
- let current=1, startX=0, busy=false;
- const path=n=>'pages/page-'+String(n).padStart(2,'0')+'.jpg';
- // Preload the next page for smoother reading.
- function preload(n){if(n>=1&&n<=total){const p=new Image();p.src=path(n);}}
- function show(n,dir=1){
-  if(busy||n<1||n>total||n===current)return;
-  busy=true;img.classList.add(dir>0?'turn-next':'turn-prev');
-  setTimeout(()=>{current=n;img.src=path(n);img.alt='सोहन का अद्भुत सफर कॉमिक पेज '+n;count.textContent=n+' / '+total;prev.disabled=n===1;next.disabled=n===total;bar.style.width=(n/total*100)+'%';img.classList.remove('turn-next','turn-prev');busy=false;preload(n+1);},170);
- }
- prev.addEventListener('click',()=>show(current-1,-1));next.addEventListener('click',()=>show(current+1,1));
- document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(current+1,1);if(e.key==='ArrowLeft')show(current-1,-1);});
- const stage=document.querySelector('.stage');
- stage.addEventListener('touchstart',e=>{startX=e.changedTouches[0].clientX},{passive:true});
- stage.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>45)show(current+(dx<0?1:-1),dx<0?1:-1)},{passive:true});
- document.getElementById('fullBtn').addEventListener('click',()=>{const el=document.querySelector('.reader');if(!document.fullscreenElement&&el.requestFullscreen)el.requestFullscreen();else if(document.exitFullscreen)document.exitFullscreen();});
- preload(2);bar.style.width=(100/total)+'%';
-})();
+
+const TOTAL_PAGES = 21;
+
+let currentPage = 1;
+
+const comicPage = document.getElementById("comicPage");
+const counter = document.getElementById("counter");
+const prev = document.getElementById("prev");
+const next = document.getElementById("next");
+const progressBar = document.getElementById("progressBar");
+
+function pagePath(number) {
+  return "pages/page-" +
+    String(number).padStart(2, "0") + ".jpg";
+}
+
+function showPage(number) {
+
+  if (number < 1 || number > TOTAL_PAGES) {
+    return;
+  }
+
+  currentPage = number;
+
+  comicPage.src = pagePath(number);
+
+  comicPage.alt =
+    "सोहन का अद्भुत सफर कॉमिक पेज " + number;
+
+  counter.textContent =
+    number + " / " + TOTAL_PAGES;
+
+  prev.disabled = number === 1;
+  next.disabled = number === TOTAL_PAGES;
+
+  progressBar.style.width =
+    (number / TOTAL_PAGES * 100) + "%";
+
+  const preload = new Image();
+
+  if (number < TOTAL_PAGES) {
+    preload.src = pagePath(number + 1);
+  }
+}
+
+prev.addEventListener("click", function() {
+  showPage(currentPage - 1);
+});
+
+next.addEventListener("click", function() {
+  showPage(currentPage + 1);
+});
+
+document.addEventListener("keydown", function(e) {
+
+  if (e.key === "ArrowRight") {
+    showPage(currentPage + 1);
+  }
+
+  if (e.key === "ArrowLeft") {
+    showPage(currentPage - 1);
+  }
+
+});
+
+let touchStart = 0;
+
+comicPage.addEventListener("touchstart", function(e) {
+  touchStart = e.changedTouches[0].screenX;
+}, {passive:true});
+
+comicPage.addEventListener("touchend", function(e) {
+
+  let touchEnd = e.changedTouches[0].screenX;
+
+  if (touchStart - touchEnd > 50) {
+    showPage(currentPage + 1);
+  }
+
+  if (touchEnd - touchStart > 50) {
+    showPage(currentPage - 1);
+  }
+
+}, {passive:true});
+
+document.getElementById("fullscreen")
+.addEventListener("click", function() {
+
+  const reader = document.querySelector(".reader");
+
+  if (!document.fullscreenElement) {
+
+    if (reader.requestFullscreen) {
+      reader.requestFullscreen();
+    }
+
+  } else {
+
+    document.exitFullscreen();
+
+  }
+
+});
+
+showPage(1);
+
 </script>
-</body></html>'''
-(work / "index.html").write_text(html, encoding="utf-8")
-readme = """SOHAN BAVNE COMICS — वेबसाइट पर लगाने के निर्देश
 
-इस ZIP में:
-- index.html : मोबाइल-फ्रेंडली डिजिटल कॉमिक रीडर
-- pages/ : PDF से निकाले गए 21 मूल कॉमिक पेज (optimized JPG)
-
-महत्वपूर्ण:
-1. ZIP को extract करें.
-2. पूरी SOHAN_BAVNE_COMICS फोल्डर की सामग्री (index.html और pages फोल्डर) GitHub repository में upload करें.
-3. GitHub repository में Settings → Pages → Deploy from a branch → main / root चुनें.
-4. GitHub Pages URL खुलने पर कॉमिक टेस्ट करें.
-5. Blogger में नया Page बनाकर HTML view में iframe लगाएँ:
-   <iframe src="YOUR-GITHUB-PAGES-URL" style="width:100%;height:850px;border:0;border-radius:16px" loading="lazy" allowfullscreen></iframe>
-   YOUR-GITHUB-PAGES-URL को अपने असली GitHub Pages URL से बदलें.
-6. Blogger page का नाम रखें: Comics — सोहन का अद्भुत सफर
-
-डाउनलोड बटन नहीं है। लेकिन वेब पर दिखने वाली इमेज को स्क्रीनशॉट या तकनीकी तरीकों से कॉपी करने से पूरी तरह रोकना संभव नहीं है.
-"""
-(work / "README-HINDI.txt").write_text(readme, encoding="utf-8")
-zip_path = "/mnt/data/SOHAN_BAVNE_DIGITAL_COMIC_WEBSITE.zip"
-with zipfile.ZipFile(zip_path,"w",zipfile.ZIP_DEFLATED) as z:
-    for p in work.rglob("*"):
-        if p.is_file():
-            z.write(p, p.relative_to(work.parent))
-print("Pages:", len(saved), "ZIP MB:", round(os.path.getsize(zip_path)/1024/1024,2), "HTML:", (work/"index.html").exists())
-import base64, mimetypes, zipfile, os
-standalone = work / "index-single-file.html"
-parts = []
-for i in range(1,22):
-    p = pages_dir / f"page-{i:02d}.jpg"
-    b64 = base64.b64encode(p.read_bytes()).decode("ascii")
-    parts.append(f"data:image/jpeg;base64,{b64}")
-single_html = html.replace('src="pages/page-01.jpg"', f'src="{parts[0]}"')
-for i in range(2,22):
-    single_html = single_html.replace(
-        f"pages/page-{i:02d}.jpg",
-        parts[i-1]
-    )
-single_html = single_html.replace(
-    "const path=n=>'pages/page-'+String(n).padStart(2,'0')+'.jpg';",
-    "const embeddedPages=" + json.dumps(parts, ensure_ascii=False) + ";\n const path=n=>embeddedPages[n-1];"
-)
-standalone.write_text(single_html, encoding="utf-8")
-readme2 = """SOHAN BAVNE COMICS — Blogger/GitHub Pages
-
-सबसे आसान तरीका (एक ही HTML फाइल):
-1. GitHub पर एक नया PUBLIC repository बनाएँ: sohan-bavne-comics
-   (अपने Android app वाले private repository में इसे upload न करें.)
-2. इस ZIP से index-single-file.html निकालें.
-3. GitHub repository में Add file → Upload files चुनें और index-single-file.html upload करें.
-4. Upload के बाद उसी फाइल का नाम बदलकर index.html करें (या upload से पहले नाम index.html कर दें).
-5. Repository Settings → Pages → Build and deployment → Deploy from a branch चुनें.
-6. Branch: main और folder: /(root) चुनकर Save करें.
-7. कुछ मिनट बाद URL होगा: https://YOUR-USERNAME.github.io/sohan-bavne-comics/
-8. इस URL को खोलकर मोबाइल पर टेस्ट करें.
-
-Blogger में जोड़ना:
-1. Blogger → Pages → New Page → नाम: Comics — सोहन का अद्भुत सफर
-2. HTML view में यह कोड लगाएँ (URL बदलें):
-<iframe src="https://YOUR-USERNAME.github.io/sohan-bavne-comics/" style="width:100%;height:900px;border:0;border-radius:16px" loading="lazy" allowfullscreen></iframe>
-3. Publish करें और Blogger के मेनू में Comics पेज जोड़ें.
-
-ZIP में index.html + pages/ वाला सामान्य संस्करण भी है. index-single-file.html में सभी 21 पेज embedded हैं, इसलिए केवल एक HTML फाइल upload करनी है.
-
-नोट: रीडर में PDF डाउनलोड बटन नहीं है. फिर भी वेबसाइट पर दिखाई देने वाली तस्वीरों को screenshot या तकनीकी तरीकों से कॉपी करने से 100% रोकना संभव नहीं है.
-"""
-(work / "README-HINDI.txt").write_text(readme2, encoding="utf-8")
-zip_path = "/mnt/data/SOHAN_BAVNE_DIGITAL_COMIC_WEBSITE.zip"
-with zipfile.ZipFile(zip_path,"w",zipfile.ZIP_DEFLATED) as z:
-    for p in work.rglob("*"):
-        if p.is_file():
-            z.write(p, p.relative_to(work.parent))
-print("Standalone HTML MB:", round(standalone.stat().st_size/1024/1024,2), "ZIP MB:", round(os.path.getsize(zip_path)/1024/1024,2))
+</body>
+</html>
